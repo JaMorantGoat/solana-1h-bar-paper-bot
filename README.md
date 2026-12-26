@@ -19,7 +19,7 @@ least 8 trades, max drawdown at most 25%).
 Exposure follows a coarse market regime; selection is secondary. See the
 header of `main.ts` for the full rules. In short:
 
-1. **Light start.** A 28% defensive-tilted basket (SOL/WETH/JITOSOL
+1. **Light start.** A 20% defensive-tilted basket (SOL/WETH/JITOSOL
    overweighted) on the first tradable bar, so a rising window is not
    missed while waiting for a signal.
 2. **12-bar regime rebalancing.** Names are scored by
@@ -28,7 +28,7 @@ header of `main.ts` for the full rules. In short:
    12-bar return and breadth: 97% top-4 when clearly rising, 55% top-4
    neutral, 32% top-3 falling, 5% best defensive pair in a severe
    downtrend. Inverse-volatility weights, 24.5% per-name cap, sticky
-   holdings and 4%/7% no-trade bands keep turnover — and the ~30 bps
+   holdings and 5%/8.5% no-trade bands keep turnover — and the ~30 bps
    round-trip cost — down.
 3. **Wide risk brakes.** A 6-bar crash check (median 6-bar return below
    -4%) cuts to the severe target between rebalances; catastrophic

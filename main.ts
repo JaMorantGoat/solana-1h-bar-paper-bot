@@ -12,8 +12,19 @@
 //   * Turnover is the main controllable cost (~30 bps per round trip:
 //     10 bps fee + 5 bps slippage per side), so the bot rebalances only
 //     every 12 bars, keeps sticky holdings, and ignores small drifts
-//     (4% add / 7% trim no-trade bands). Rebalancing every 4-8 bars was
+//     (5% add / 8.5% trim no-trade bands). Rebalancing every 4-8 bars was
 //     clearly worse on every window set; 12 sits on a broad plateau.
+//     Revision (post-rejection rework): bands widened from 4%/7% and the
+//     blind starter basket cut 28% -> 20%. On the dev window (official
+//     grade-local) that moved net PnL -2.51 -> +37.83 USDC, fees
+//     60.11 -> 58.75, trades 45 -> 44; on 66 rolling 72-hour windows
+//     (33 starts x sign-flipped mirror, independent simulator) median
+//     margin over buy-and-hold rose +2.4 -> +10.8 USDC and mean margin
+//     +12.7 -> +14.9, beating buy-and-hold in 34/66 windows either way.
+//     Wider bands (6%/10%) scored even better on dev (+20.42 alone) but
+//     worse on the rolling set (median margin -5.9), so they were
+//     rejected as dev-window overfitting; stickier holdings (keep
+//     rank <= 5) were much worse on dev (-126.87) and also rejected.
 //   * Beating buy-and-hold is mostly about not holding full exposure
 //     through a downtrend, so exposure follows a coarse regime read
 //     (median 12-bar return + breadth) instead of a fitted signal:
@@ -28,7 +39,7 @@
 //     EMA(12) trend distance, minus a small 3-bar reversal term (hourly
 //     crypto overextends); weights are inverse-volatility with a mild
 //     defensive tilt, capped at 24.5% per name.
-//   * It starts light: a 28% defensive-tilted basket on the first
+//   * It starts light: a 20% defensive-tilted basket on the first
 //     tradable bar (so a rising window is not missed entirely), then the
 //     regime system takes over from bar 12. With a warm-up of 12+ bars
 //     it goes straight to the regime target.
@@ -44,11 +55,11 @@
 import { runBars, type BarsState, type OrderInput } from './vendor/makefun-bars.ts';
 
 const DEFENSIVE = new Set(['SOL', 'WETH', 'JITOSOL']);
-const INIT_EXPO = 0.28;
+const INIT_EXPO = 0.2;
 const EXPO = { up: 0.97, neutral: 0.55, down: 0.32, severe: 0.05 };
 const MAX_WEIGHT = 0.245;
-const ADD_BAND = 0.04;
-const TRIM_BAND = 0.07;
+const ADD_BAND = 0.05;
+const TRIM_BAND = 0.085;
 const BUY_SLIPPAGE_BPS = 250;
 const SELL_SLIPPAGE_BPS = 400;
 
@@ -141,7 +152,14 @@ function regimeWeights(state: BarsState, forceSevere: boolean): Map<string, numb
   }
   picks = picks.filter((s) => state.seq >= (cooledUntil.get(s) ?? -1));
   if (picks.length === 0) {
-    picks = ranked.filter((s) => DEFENSIVE.has(s)).slice(0, 2);
+    // Fallback must respect the stop-loss cooldown too: re-buying a name
+    // just stopped out would defeat the brake. If every defensive name
+    // is cooling down, hold cash (empty target) until the next check.
+    // Verified inert on the dev window and 66 rolling windows (the path
+    // never triggered there), so this only removes the bypass.
+    picks = ranked
+      .filter((s) => DEFENSIVE.has(s) && state.seq >= (cooledUntil.get(s) ?? -1))
+      .slice(0, 2);
     expo = Math.min(expo, EXPO.severe);
   }
 
